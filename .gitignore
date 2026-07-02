@@ -1,0 +1,49 @@
+# Secrets and local runtime data
+.env
+.env.*
+!.env.example
+data/
+logs/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.eml
+*.msg
+*.xlsx
+*.xls
+*.csv
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.key
+*.pem
+*.pfx
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+.venv/
+env/
+
+# Test and tooling cache
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS and IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Correos{% endblock %}
+{% block page_title %}Log de Correos{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+    <div class="flex flex-col gap-1">
+        <h1 class="text-text-main text-2xl font-bold tracking-tight">Correos Procesados</h1>
+        <p class="text-text-sub text-sm">Registro de emails analizados para extracciÃ³n de precios</p>
+    </div>
+    <button onclick="triggerEmailCheck()"
+        class="flex items-center gap-2 px-5 py-2.5 bg-primary hover:bg-primary-dark text-white text-sm font-bold rounded-lg shadow-sm shadow-primary/20 transition-all">
+        <span class="material-symbols-outlined text-lg">mark_email_unread</span>
+        Revisar Correos Ahora
+    </button>
+</div>
+
+<!-- Last Refresh -->
+<div class="bg-white rounded-xl border border-border-main shadow-sm px-5 py-3">
+    {% if last_check %}
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+        <div class="text-sm text-text-main">
+            <span class="font-semibold">Ultima revision:</span>
+            {{ last_check.started_at.strftime('%d/%m/%Y %H:%M:%S') }}
+            <span class="ml-2 text-text-sub">({{ 'Manual' if last_check.trigger_source == 'MANUAL' else 'Automatica' }})</span>
+        </div>
+        <div class="text-xs text-text-sub">
+            Encontrados: <span class="font-semibold text-text-main">{{ last_check.found_emails or 0 }}</span> |
+            Procesados: <span class="font-semibold text-text-main">{{ last_check.processed_emails or 0 }}</span> |
+            Descartados: <span class="font-semibold text-text-main">{{ last_check.skipped_emails or 0 }}</span>
+        </div>
+    </div>
+    {% if last_check.error %}
+    <div class="mt-2 text-xs text-red-600">Error en la ultima revision: {{ last_check.error }}</div>
+    {% endif %}
+    {% else %}
+    <div class="text-sm text-text-sub">Aun no se ha ejecutado ninguna revision de correos.</div>
+    {% endif %}
+</div>
+
+<!-- Emails Table -->
+<div class="bg-white rounded-xl border border-border-main shadow-sm overflow-hidden flex flex-col">
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 border-b border-border-main">
+                <tr class="text-xs font-semibold text-text-sub uppercase tracking-wider">
+                    <th class="px-5 py-3">Fecha</th>
+                    <th class="px-5 py-3">Remitente</th>
+                    <th class="px-5 py-3">Asunto</th>
+                    <th class="px-5 py-3 text-center">Procesado</th>
+                    <th class="px-5 py-3 text-center">Precios</th>
+                    <th class="px-5 py-3">Error</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for log in logs %}
+                <tr class="{% if log.error %}bg-red-50/50{% endif %} hover:bg-slate-50 transition-colors">
+                    <td class="px-5 py-3 text-text-sub whitespace-nowrap">{{ (log.date_received or log.created_at).strftime('%d/%m/%Y %H:%M')
+                        }}</td>
+                    <td class="px-5 py-3 text-text-main font-medium whitespace-nowrap truncate max-w-[200px]">{{
+                        log.sender[:40] if log.sender else '-' }}</td>
+                    <td class="px-5 py-3 text-text-sub truncate max-w-[250px]" title="{{ log.subject }}">{{
+                        log.subject[:60] if log.subject else '-' }}</td>
+                    <td class="px-5 py-3 text-center">
+                        {% if log.processed %}
+                        <span
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+                            <span class="material-symbols-outlined text-[14px] mr-1">check</span>OK
+                        </span>
+                        {% else %}
+                        <span
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                            <span class="material-symbols-outlined text-[14px] mr-1">schedule</span>Pend.
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td class="px-5 py-3 text-center">
+                        {% if log.prices_extracted > 0 %}
+                        <span class="text-emerald-700 font-bold">{{ log.prices_extracted }}</span>
+                        {% else %}
+                        <span class="text-slate-400">0</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-5 py-3">
+                        {% if log.error %}
+                        <span class="text-red-600 text-xs truncate max-w-[200px] block" title="{{ log.error }}">{{
+                            log.error[:50] }}...</span>
+                        {% else %}
+                        <span class="text-slate-400">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if not logs %}
+    <div class="flex flex-col items-center justify-center py-16">
+        <span class="material-symbols-outlined text-slate-300 text-5xl mb-4">inbox</span>
+        <p class="text-base text-text-sub font-medium">No se han procesado correos aÃºn</p>
+        <p class="text-xs text-slate-400 mt-1">Pulsa "Revisar Correos Ahora" o espera al procesamiento automÃ¡tico
+            (9:00-13:00)</p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Daily Totals -->
+<div class="bg-white rounded-xl border border-border-main shadow-sm px-5 py-4">
+    <div class="text-sm font-semibold text-text-main mb-2">
+        Totales del dia ({{ today.strftime('%d/%m/%Y') if today else '' }})
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+        <div class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+            <div class="text-xs uppercase tracking-wide text-text-sub">Encontrados</div>
+            <div class="text-xl font-bold text-text-main">{{ daily_totals.found if daily_totals else 0 }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+            <div class="text-xs uppercase tracking-wide text-text-sub">Procesados</div>
+            <div class="text-xl font-bold text-emerald-700">{{ daily_totals.processed if daily_totals else 0 }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+            <div class="text-xs uppercase tracking-wide text-text-sub">Descartados</div>
+            <div class="text-xl font-bold text-amber-700">{{ daily_totals.skipped if daily_totals else 0 }}</div>
+        </div>
+    </div>
+</div>
+{% endblock %}

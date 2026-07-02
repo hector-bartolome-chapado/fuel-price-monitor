@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acceso - EXAMPLE COMPANY Monitor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ["Manrope", "sans-serif"],
+                    },
+                },
+            },
+        };
+    </script>
+</head>
+
+<body class="min-h-screen bg-[radial-gradient(circle_at_20%_15%,#f3b21b_0,#f3b21b_14%,transparent_15%),linear-gradient(135deg,#0f172a_0%,#18314f_62%,#102238_100%)] font-sans text-slate-950">
+    <main class="flex min-h-screen items-center justify-center px-5 py-10">
+        <section class="grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-white/15 bg-white shadow-[0_30px_90px_rgba(0,0,0,0.28)] lg:grid-cols-[1fr_0.82fr]">
+            <div class="hidden bg-[linear-gradient(145deg,#102238_0%,#18314f_72%,#27486e_100%)] p-10 text-white lg:flex lg:flex-col lg:justify-between">
+                <div>
+                    <div class="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.28em] text-slate-200">EXAMPLE COMPANY</div>
+                    <h1 class="mt-8 max-w-md text-5xl font-extrabold tracking-[-0.06em]">Monitor protegido de oficina</h1>
+                    <p class="mt-5 max-w-md text-sm leading-6 text-slate-200/85">El acceso queda limitado a personal autorizado. Los intentos fallidos se registran y se bloquean temporalmente.</p>
+                </div>
+                <div class="rounded-3xl border border-white/12 bg-white/10 p-5">
+                    <div class="flex items-center gap-3">
+                        <span class="material-symbols-outlined rounded-2xl bg-amber-300 p-3 text-slate-950">shield_locked</span>
+                        <div>
+                            <div class="text-sm font-extrabold">Sesion segura</div>
+                            <div class="text-xs text-slate-300">Cookie HttpOnly, SameSite y proteccion CSRF.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-7 sm:p-10">
+                <div class="mx-auto max-w-md">
+                    <div class="flex items-center gap-3">
+                        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-300 text-slate-950">
+                            <span class="material-symbols-outlined">lock</span>
+                        </div>
+                        <div>
+                            <div class="text-xs font-bold uppercase tracking-[0.3em] text-slate-500">Acceso privado</div>
+                            <h2 class="text-2xl font-extrabold tracking-tight">Iniciar sesion</h2>
+                        </div>
+                    </div>
+
+                    {% if error %}
+                    <div class="mt-8 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
+                        {{ error }}
+                    </div>
+                    {% endif %}
+
+                    <form method="post" action="{{ url_for('login_page') }}" class="mt-8 space-y-5">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ next_url }}">
+
+                        <label class="block">
+                            <span class="text-sm font-bold text-slate-700">Usuario</span>
+                            <input name="username" autocomplete="username" required autofocus class="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold outline-none transition focus:border-slate-900 focus:bg-white focus:ring-4 focus:ring-slate-900/10">
+                        </label>
+
+                        <label class="block">
+                            <span class="text-sm font-bold text-slate-700">Contrasena</span>
+                            <input name="password" type="password" autocomplete="current-password" required class="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold outline-none transition focus:border-slate-900 focus:bg-white focus:ring-4 focus:ring-slate-900/10">
+                        </label>
+
+                        <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 px-5 py-3.5 text-sm font-extrabold text-white shadow-[0_18px_40px_rgba(15,23,42,0.24)] transition hover:-translate-y-0.5 hover:bg-slate-800">
+                            <span class="material-symbols-outlined text-lg">login</span>
+                            Entrar al monitor
+                        </button>
+                    </form>
+
+                    <p class="mt-6 text-xs leading-5 text-slate-500">Si fallas varias veces, el acceso se bloquea temporalmente para frenar intentos automatizados.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+
+</html>

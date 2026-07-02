@@ -1,0 +1,951 @@
+{% extends "base.html" %}
+{% block title %}Reparto{% endblock %}
+{% block page_title %}Reparto{% endblock %}
+
+{% macro order_rows(orders, block_name) -%}
+    {% for order in orders %}
+    <tr class="{% if block_name == 'included' %}bg-emerald-50/55{% endif %}">
+        <td class="py-3"><input type="checkbox" class="order-selector" value="{{ order.id }}"></td>
+        <td class="py-3 font-semibold text-text-main">
+            {% if order.external_order_id %}
+            {{ order.external_order_id }}-{{ order.external_line_id or '1' }}
+            {% else %}
+            MAN-{{ order.id }}
+            {% endif %}
+            {% if order.is_manual %}
+            <span class="ml-2 rounded-full bg-brand-amber-soft px-2 py-1 text-[11px] font-semibold text-brand-navy">manual</span>
+            {% endif %}
+        </td>
+        <td class="py-3 text-text-main">{{ order.customer.name }}</td>
+        <td class="py-3 text-text-sub max-w-[24rem]">{{ order.location.raw_address or '-' }}</td>
+        <td class="py-3">{{ product_names.get(order.product_code, order.product_code) }}</td>
+        <td class="py-3 font-semibold text-text-main">{{ order.quantity_liters }}</td>
+        <td class="py-3">
+            <span class="rounded-full px-3 py-1 text-xs font-semibold {% if order.review_state == 'included' %}bg-emerald-100 text-emerald-700{% elif order.review_state == 'excluded' %}bg-rose-100 text-rose-700{% else %}bg-amber-100 text-amber-700{% endif %}">
+                {{ order.review_state }}
+            </span>
+        </td>
+        <td class="py-3">
+            <span class="rounded-full px-3 py-1 text-xs font-semibold {% if order.location.validation_state in ['auto_validated', 'confirmed_manual'] %}bg-emerald-100 text-emerald-700{% elif order.location.validation_state == 'rejected' %}bg-rose-100 text-rose-700{% else %}bg-amber-100 text-amber-700{% endif %}">
+                {{ order.location.validation_state }}
+            </span>
+        </td>
+        <td class="py-3 text-right">
+            <div class="flex justify-end gap-2">
+                {% if block_name != 'included' %}
+                <button class="rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white" data-review-single="included" data-order-id="{{ order.id }}">Incluir</button>
+                {% endif %}
+                {% if block_name == 'included' or order.review_state != 'excluded' %}
+                <button class="rounded-full bg-rose-600 px-3 py-1 text-xs font-semibold text-white" data-review-single="excluded" data-order-id="{{ order.id }}">Excluir</button>
+                {% endif %}
+                {% if order.location.validation_state == 'rejected' %}
+                <button class="rounded-full bg-amber-500 px-3 py-1 text-xs font-semibold text-white" onclick="reopenAddressValidation({{ order.id }})">Reabrir validacion</button>
+                {% endif %}
+                {% if order.is_manual %}
+                <button
+                    class="rounded-full border border-border-main px-3 py-1 text-xs font-semibold text-text-sub"
+                    data-edit-manual
+                    data-order-id="{{ order.id }}"
+                    data-customer="{{ order.customer.name }}"
+                    data-phone="{{ order.customer.phone or '' }}"
+                    data-street="{{ order.ui_street or order.location.address_line or '' }}"
+                    data-number="{{ order.ui_number or '' }}"
+                    data-city="{{ order.location.city or '' }}"
+                    data-province="{{ order.location.province or '' }}"
+                    data-postal-code="{{ order.location.postal_code or '' }}"
+                    data-product="{{ order.product_code }}"
+                    data-liters="{{ order.quantity_liters }}"
+                    data-delivery="{{ order.delivery_date.isoformat() if order.delivery_date else today.isoformat() }}"
+                    data-notes="{{ order.notes or '' }}">
+                    Editar
+                </button>
+                {% endif %}
+                <button
+                    class="rounded-full border border-border-main px-3 py-1 text-xs font-semibold text-text-sub"
+                    data-order-detail="{{ order.id }}">
+                    Ver detalle
+                </button>
+            </div>
+        </td>
+    </tr>
+    {% endfor %}
+{%- endmacro %}
+
+{% block content %}
+<section class="grid gap-6 xl:grid-cols-[1.45fr_0.95fr]">
+    <article class="rounded-3xl bg-brand-navy p-6 text-white shadow-xl shadow-brand-navy/20">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <div class="text-xs font-semibold uppercase tracking-[0.35em] text-white/70">Operacion diaria</div>
+                <div class="mt-3 text-4xl font-extrabold">{{ pending_review }}</div>
+                <div class="mt-2 text-white/80">pedidos pendientes de revision antes de calcular rutas</div>
+            </div>
+            <div class="flex flex-wrap gap-3">
+                <button id="run-import" class="rounded-full bg-white px-4 py-2 text-sm font-semibold text-brand-navy hover:bg-slate-100">Actualizar pedidos</button>
+                <button onclick="openManualOrderModal()" class="rounded-full bg-brand-amber px-4 py-2 text-sm font-semibold text-brand-navy hover:brightness-95">Nuevo pedido manual</button>
+            </div>
+        </div>
+        <div class="mt-6 grid gap-3 md:grid-cols-3">
+            <div class="rounded-2xl bg-white/10 p-4">
+                <div class="text-xs text-white/70">Incluidos hoy</div>
+                <div class="mt-2 text-3xl font-bold">{{ included_today }}</div>
+            </div>
+            <div class="rounded-2xl bg-white/10 p-4">
+                <div class="text-xs text-white/70">Vehiculos activos</div>
+                <div class="mt-2 text-3xl font-bold">{{ vehicle_count }}</div>
+            </div>
+            <div class="rounded-2xl bg-white/10 p-4">
+                <div class="text-xs text-white/70">Clientes de reparto</div>
+                <div class="mt-2 text-3xl font-bold">{{ customer_count }}</div>
+            </div>
+        </div>
+        <div class="mt-6 flex flex-wrap gap-3 text-sm">
+            <span class="rounded-full bg-white/10 px-4 py-2">Ultima importacion: {{ last_import.started_at.strftime('%d/%m %H:%M') if last_import else 'sin datos' }}</span>
+            <span class="rounded-full bg-white/10 px-4 py-2">Direcciones activas: {{ location_count }}</span>
+            <a href="{{ url_for('delivery_settings_page') }}" class="rounded-full bg-white/10 px-4 py-2 hover:bg-white/15">Configuracion reparto</a>
+        </div>
+    </article>
+
+    <aside class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Carga por producto</div>
+        <div class="mt-5 space-y-4">
+            {% for item in product_breakdown %}
+            <div class="rounded-2xl bg-slate-50 p-4">
+                <div class="font-semibold text-text-main">{{ item.label }}</div>
+                <div class="mt-3 grid grid-cols-2 gap-3">
+                    <div class="rounded-2xl bg-white p-4">
+                        <div class="text-xs text-text-sub">Pendiente revision</div>
+                        <div class="mt-2 text-2xl font-bold text-text-main">{{ item.pending_review }}</div>
+                    </div>
+                    <div class="rounded-2xl bg-white p-4">
+                        <div class="text-xs text-text-sub">Incluidos</div>
+                        <div class="mt-2 text-2xl font-bold text-text-main">{{ item.included }}</div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </aside>
+</section>
+
+<section class="grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
+    <article class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+        <div class="flex items-center justify-between gap-4">
+            <div>
+                <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Revision de pedidos</div>
+                <div class="mt-2 text-2xl font-bold text-text-main">Lista operativa de reparto</div>
+            </div>
+            <div class="flex gap-2">
+                <button class="rounded-full border border-border-main px-4 py-2 text-sm font-semibold text-text-sub" data-select-all>Seleccionar visibles</button>
+                <button class="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white" data-bulk-review="included">Incluir</button>
+                <button class="rounded-full bg-rose-600 px-4 py-2 text-sm font-semibold text-white" data-bulk-review="excluded">Excluir</button>
+            </div>
+        </div>
+
+        <form class="mt-6 grid gap-4 lg:grid-cols-5">
+            <input type="text" name="search" value="{{ filters.search }}" placeholder="Buscar cliente o direccion" class="rounded-2xl border border-slate-200 px-4 py-3 text-sm">
+            <select name="product" class="rounded-2xl border border-slate-200 px-4 py-3 text-sm">
+                <option value="">Todos los productos</option>
+                {% for code, label in product_names.items() %}
+                <option value="{{ code }}" {% if filters.product == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <select name="state" class="rounded-2xl border border-slate-200 px-4 py-3 text-sm">
+                <option value="">Todos los estados</option>
+                <option value="pending_review" {% if filters.state == 'pending_review' %}selected{% endif %}>Pendiente revision</option>
+                <option value="included" {% if filters.state == 'included' %}selected{% endif %}>Incluido</option>
+                <option value="excluded" {% if filters.state == 'excluded' %}selected{% endif %}>Excluido</option>
+            </select>
+            <select name="coords" class="rounded-2xl border border-slate-200 px-4 py-3 text-sm">
+                <option value="">Con o sin coordenadas</option>
+                <option value="ok" {% if filters.coords == 'ok' %}selected{% endif %}>Solo con coordenadas</option>
+                <option value="missing" {% if filters.coords == 'missing' %}selected{% endif %}>Solo sin coordenadas</option>
+            </select>
+            <select name="validation" class="rounded-2xl border border-slate-200 px-4 py-3 text-sm">
+                <option value="">Cualquier validacion</option>
+                <option value="auto_validated" {% if filters.validation == 'auto_validated' %}selected{% endif %}>Auto validada</option>
+                <option value="pending_validation" {% if filters.validation == 'pending_validation' %}selected{% endif %}>Pendiente validar</option>
+                <option value="confirmed_manual" {% if filters.validation == 'confirmed_manual' %}selected{% endif %}>Confirmada manual</option>
+                <option value="rejected" {% if filters.validation == 'rejected' %}selected{% endif %}>Rechazada</option>
+            </select>
+        </form>
+
+        <div class="mt-8">
+            <div class="mb-3 flex items-center justify-between">
+                <div>
+                    <div class="text-xs font-semibold uppercase tracking-[0.32em] text-emerald-700">Incluidos en ruta</div>
+                    <div class="mt-1 text-lg font-bold text-text-main">{{ included_orders|length }} pedidos listos para la ruta</div>
+                </div>
+            </div>
+            <div class="overflow-x-auto rounded-3xl border border-emerald-200">
+                <table class="min-w-full text-left text-sm">
+                    <thead class="bg-emerald-50 text-text-sub">
+                        <tr>
+                            <th class="px-4 pb-3 pt-4"></th>
+                            <th class="px-4 pb-3 pt-4">Pedido</th>
+                            <th class="px-4 pb-3 pt-4">Cliente</th>
+                            <th class="px-4 pb-3 pt-4">Direccion</th>
+                            <th class="px-4 pb-3 pt-4">Producto</th>
+                            <th class="px-4 pb-3 pt-4">Litros</th>
+                            <th class="px-4 pb-3 pt-4">Revision</th>
+                            <th class="px-4 pb-3 pt-4">Direccion</th>
+                            <th class="px-4 pb-3 pt-4 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-emerald-100">
+                        {% if included_orders %}
+                        {{ order_rows(included_orders, 'included') }}
+                        {% else %}
+                        <tr><td colspan="9" class="px-4 py-8 text-center text-text-sub">No hay pedidos incluidos con este filtro.</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="mt-10">
+            <div class="mb-3 flex items-center justify-between">
+                <div>
+                    <div class="text-xs font-semibold uppercase tracking-[0.32em] text-slate-600">Resto de pedidos</div>
+                    <div class="mt-1 text-lg font-bold text-text-main">{{ other_orders|length }} pedidos fuera de la ruta</div>
+                </div>
+            </div>
+            <div class="overflow-x-auto rounded-3xl border border-border-main">
+                <table class="min-w-full text-left text-sm">
+                    <thead class="bg-slate-50 text-text-sub">
+                        <tr>
+                            <th class="px-4 pb-3 pt-4"></th>
+                            <th class="px-4 pb-3 pt-4">Pedido</th>
+                            <th class="px-4 pb-3 pt-4">Cliente</th>
+                            <th class="px-4 pb-3 pt-4">Direccion</th>
+                            <th class="px-4 pb-3 pt-4">Producto</th>
+                            <th class="px-4 pb-3 pt-4">Litros</th>
+                            <th class="px-4 pb-3 pt-4">Revision</th>
+                            <th class="px-4 pb-3 pt-4">Direccion</th>
+                            <th class="px-4 pb-3 pt-4 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% if other_orders %}
+                        {{ order_rows(other_orders, 'other') }}
+                        {% else %}
+                        <tr><td colspan="9" class="px-4 py-8 text-center text-text-sub">No hay pedidos fuera de la ruta con este filtro.</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </article>
+
+    <aside class="space-y-6">
+        <section class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Validacion de direcciones</div>
+                    <div class="mt-2 text-lg font-bold text-text-main">Incluidas en ruta pendientes</div>
+                    <p class="mt-1 text-xs text-text-sub">Primero incluye el pedido; despues se valida solo esa direccion.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="retry-address-suggestions" class="rounded-full bg-brand-navy px-4 py-2 text-xs font-semibold text-white hover:bg-brand-navy/90">Reintentar sugerencias</button>
+                    <a href="{{ url_for('orders_page', validation='pending_validation', state='included') }}" class="text-sm font-semibold text-brand-navy">Ver todas</a>
+                </div>
+            </div>
+            <div class="mt-4 space-y-4">
+                {% for order in pending_address_validation %}
+                <article class="rounded-2xl bg-slate-50 p-4">
+                    <div class="text-xs font-semibold uppercase tracking-[0.25em] text-amber-700">Pendiente</div>
+                    <div class="mt-3 text-sm">
+                        <div class="font-semibold text-text-main">Escrita</div>
+                        <div class="text-text-sub">{{ order.location.raw_address or '-' }}</div>
+                    </div>
+                    <div class="mt-3 text-sm">
+                        <div class="font-semibold text-text-main">Encontrada</div>
+                        <div class="text-text-sub">{{ order.location.matched_address or 'Sin coincidencia' }}</div>
+                    </div>
+                    <div class="mt-3 text-xs text-text-sub">
+                        fuente: {{ order.location.geocode_source or '-' }}
+                        {% if order.location.manual_label %}
+                        · aprendizaje: {{ order.location.manual_label }}
+                        {% endif %}
+                    </div>
+                    <div class="mt-3 text-xs text-text-sub">Confianza: {{ '%.0f'|format((order.location.geocode_confidence or 0) * 100) }}%</div>
+                    <div class="mt-4 flex gap-2">
+                        <button class="rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white" onclick="setAddressValidation({{ order.id }}, 'confirmed_manual')">Confirmar</button>
+                        <button class="rounded-full bg-rose-600 px-3 py-1 text-xs font-semibold text-white" onclick="setAddressValidation({{ order.id }}, 'rejected')">Rechazar</button>
+                        <button
+                            class="rounded-full border border-border-main px-3 py-1 text-xs font-semibold text-text-sub"
+                            data-map-validate
+                            data-order-id="{{ order.id }}"
+                            data-raw-address="{{ order.location.raw_address or '' }}"
+                            data-matched-address="{{ order.location.matched_address or '' }}"
+                            data-lat="{{ order.location.lat if order.location.lat is not none else '' }}"
+                            data-lon="{{ order.location.lon if order.location.lon is not none else '' }}">
+                            Marcar en mapa
+                        </button>
+                    </div>
+                </article>
+                {% else %}
+                <div class="rounded-2xl border border-dashed border-slate-200 p-4 text-sm text-text-sub">No hay direcciones incluidas pendientes de validacion.</div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+            <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Calcular ruta</div>
+            <div class="mt-4 grid gap-3">
+                <input type="date" id="route-date" value="{{ today.isoformat() }}" class="rounded-2xl border border-slate-200 px-4 py-3 text-sm">
+                <select id="route-product" class="rounded-2xl border border-slate-200 px-4 py-3 text-sm">
+                    {% for code, label in route_product_names.items() %}
+                    <option value="{{ code }}" {% if filters.product == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <select id="route-vehicle" class="rounded-2xl border border-slate-200 px-4 py-3 text-sm">
+                    {% for vehicle in vehicles %}
+                    <option value="{{ vehicle.id }}" data-product-code="{{ vehicle.product_code }}" data-mixed="{{ '1' if vehicle.is_multi_product_vehicle() else '0' }}">{{ vehicle.name }} · {{ route_product_names.get(vehicle.product_code, vehicle.product_code) }} · {{ vehicle.capacity_summary() }}</option>
+                    {% endfor %}
+                </select>
+                <button id="calculate-route" class="rounded-2xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white">Calcular ruta</button>
+            </div>
+            <p id="route-help-text" class="mt-3 text-sm text-text-sub">Las rutas se calculan separadas por producto y solo con pedidos incluidos.</p>
+        </section>
+
+        <section class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+            <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Rutas recientes</div>
+            <div class="mt-4 space-y-3">
+                {% for route in recent_routes %}
+                <a href="{{ url_for('delivery_route_detail', route_id=route.id) }}" class="block rounded-2xl bg-slate-50 p-4 hover:bg-slate-100">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <div class="font-semibold text-text-main">{{ route_product_names.get(route.product_code, route.product_code) }}</div>
+                            <div class="text-sm text-text-sub">{{ route.total_deliveries }} entregas · {{ route.total_refuels }} recargas</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-sm font-semibold uppercase tracking-[0.2em] text-brand-navy">{{ route.status }}</div>
+                            <div class="text-sm text-text-sub">{{ '%.1f'|format(route.total_km) }} km</div>
+                        </div>
+                    </div>
+                </a>
+                {% else %}
+                <div class="rounded-2xl border border-dashed border-slate-200 p-4 text-sm text-text-sub">Todavia no hay rutas calculadas hoy.</div>
+                {% endfor %}
+            </div>
+        </section>
+    </aside>
+</section>
+
+<div class="modal-overlay" id="manualOrderModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="manualOrderTitle">Pedido manual</h3>
+            <button class="modal-close" onclick="closeModal('manualOrderModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="manual-order-id">
+            <div class="grid gap-4 md:grid-cols-2">
+                <div class="form-group">
+                    <label for="manual-customer-name">Cliente</label>
+                    <input type="text" id="manual-customer-name">
+                </div>
+                <div class="form-group">
+                    <label for="manual-phone">Telefono</label>
+                    <input type="text" id="manual-phone">
+                </div>
+            </div>
+            <div class="grid gap-4 md:grid-cols-3">
+                <div class="form-group md:col-span-2">
+                    <label for="manual-street">Calle</label>
+                    <input type="text" id="manual-street">
+                </div>
+                <div class="form-group">
+                    <label for="manual-number">Numero</label>
+                    <input type="text" id="manual-number">
+                </div>
+            </div>
+            <div class="grid gap-4 md:grid-cols-3">
+                <div class="form-group">
+                    <label for="manual-city">Poblacion</label>
+                    <input type="text" id="manual-city">
+                </div>
+                <div class="form-group">
+                    <label for="manual-province">Provincia</label>
+                    <input type="text" id="manual-province">
+                </div>
+                <div class="form-group">
+                    <label for="manual-postal-code">Codigo postal</label>
+                    <input type="text" id="manual-postal-code">
+                </div>
+            </div>
+            <div class="grid gap-4 md:grid-cols-3">
+                <div class="form-group">
+                    <label for="manual-product">Producto</label>
+                    <select id="manual-product">
+                        {% for code, label in product_names.items() %}
+                        <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="manual-liters">Litros</label>
+                    <input type="number" id="manual-liters" min="1" step="1">
+                </div>
+                <div class="form-group">
+                    <label for="manual-delivery-date">Fecha reparto</label>
+                    <input type="date" id="manual-delivery-date" value="{{ today.isoformat() }}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="manual-notes">Notas</label>
+                <textarea id="manual-notes" rows="2"></textarea>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-ghost" onclick="closeModal('manualOrderModal')">Cancelar</button>
+            <button class="btn btn-primary" id="manual-order-submit">Guardar pedido</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="orderDetailModal">
+    <div class="modal" style="max-width:min(72rem, 100%);">
+        <div class="modal-header">
+            <h3>Detalle del pedido</h3>
+            <button class="modal-close" onclick="closeModal('orderDetailModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div id="order-detail-content" class="space-y-5 text-sm text-text-main">
+                <div class="rounded-2xl border border-dashed border-slate-200 p-4 text-text-sub">Cargando detalle...</div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-ghost" onclick="closeModal('orderDetailModal')">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="manualLocationModal">
+    <div class="modal" style="max-width:min(72rem, 100%);">
+        <div class="modal-header">
+            <h3>Marcar ubicacion exacta</h3>
+            <button class="modal-close" onclick="closeManualLocationModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="manual-location-order-id">
+            <div class="grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
+                <div class="space-y-4">
+                    <div class="rounded-2xl bg-slate-50 p-4 text-sm">
+                        <div class="text-xs font-semibold uppercase tracking-[0.24em] text-brand-navy">Direccion</div>
+                        <div id="manual-location-address" class="mt-3 text-text-main">-</div>
+                        <div class="mt-3 text-xs text-text-sub">Haz click en el mapa o arrastra el marcador hasta el punto exacto.</div>
+                    </div>
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <div class="form-group">
+                            <label for="manual-location-lat">Latitud</label>
+                            <input type="number" id="manual-location-lat" step="any">
+                        </div>
+                        <div class="form-group">
+                            <label for="manual-location-lon">Longitud</label>
+                            <input type="number" id="manual-location-lon" step="any">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="manual-location-label">Referencia guardada</label>
+                        <input type="text" id="manual-location-label" placeholder="Finca, nave o referencia exacta">
+                    </div>
+                    <div class="form-group">
+                        <label for="manual-location-search">Buscar sugerencia</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="manual-location-search" placeholder="Texto a buscar en el mapa">
+                            <button type="button" class="rounded-full bg-brand-navy px-4 py-2 text-xs font-semibold text-white" id="manual-location-search-btn">Buscar</button>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div id="manual-location-map" class="h-[420px] overflow-hidden rounded-3xl border border-slate-200"></div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-ghost" onclick="closeManualLocationModal()">Cancelar</button>
+            <button class="btn btn-primary" id="manual-location-submit">Guardar ubicacion</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+>
+<script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+></script>
+<script>
+    let manualLocationMap = null;
+    let manualLocationMarker = null;
+
+    function detailValue(value) {
+        if (value === null || value === undefined || value === '') {
+            return '-';
+        }
+        return value;
+    }
+
+    function escapeHtml(value) {
+        return String(value)
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
+    }
+
+    function renderDetailRow(label, value) {
+        return `
+            <div class="grid grid-cols-[11rem_1fr] gap-3 border-b border-slate-100 py-2 last:border-b-0">
+                <div class="text-xs font-semibold uppercase tracking-[0.18em] text-text-sub">${escapeHtml(label)}</div>
+                <div class="text-sm text-text-main break-words">${escapeHtml(detailValue(value))}</div>
+            </div>
+        `;
+    }
+
+    function openManualOrderModal() {
+        document.getElementById('manualOrderTitle').textContent = 'Pedido manual';
+        document.getElementById('manual-order-id').value = '';
+        document.getElementById('manual-customer-name').value = '';
+        document.getElementById('manual-phone').value = '';
+        document.getElementById('manual-street').value = '';
+        document.getElementById('manual-number').value = '';
+        document.getElementById('manual-city').value = '';
+        document.getElementById('manual-province').value = '';
+        document.getElementById('manual-postal-code').value = '';
+        document.getElementById('manual-product').value = 'GOA';
+        document.getElementById('manual-liters').value = '';
+        document.getElementById('manual-delivery-date').value = '{{ today.isoformat() }}';
+        document.getElementById('manual-notes').value = '';
+        document.getElementById('manualOrderModal').classList.add('active');
+    }
+
+    async function openOrderDetailModal(orderId) {
+        const container = document.getElementById('order-detail-content');
+        container.innerHTML = '<div class="rounded-2xl border border-dashed border-slate-200 p-4 text-text-sub">Cargando detalle...</div>';
+        document.getElementById('orderDetailModal').classList.add('active');
+        const response = await fetch(`/api/orders/${orderId}/detail`);
+        const data = await response.json();
+        if (!data.success) {
+            container.innerHTML = '<div class="rounded-2xl border border-dashed border-rose-200 bg-rose-50 p-4 text-rose-700">No se pudo cargar el detalle del pedido.</div>';
+            return;
+        }
+        const order = data.order;
+        let payloadPretty = '';
+        if (order.raw_payload_json) {
+            try {
+                payloadPretty = JSON.stringify(JSON.parse(order.raw_payload_json), null, 2);
+            } catch (error) {
+                payloadPretty = String(order.raw_payload_json);
+            }
+        }
+        container.innerHTML = `
+            <section class="rounded-2xl bg-slate-50 p-4">
+                <div class="text-xs font-semibold uppercase tracking-[0.28em] text-brand-navy">Identificacion</div>
+                <div class="mt-3">
+                    ${renderDetailRow('ID interno', order.internal_id)}
+                    ${renderDetailRow('Numero cliente', order.customer_code)}
+                    ${renderDetailRow('Numero pedido', order.external_order_id)}
+                    ${renderDetailRow('Linea', order.external_line_id)}
+                    ${renderDetailRow('Origen', order.is_manual ? 'manual' : 'importado')}
+                    ${renderDetailRow('Estado origen', order.source_status)}
+                </div>
+            </section>
+            <section class="rounded-2xl bg-slate-50 p-4">
+                <div class="text-xs font-semibold uppercase tracking-[0.28em] text-brand-navy">Cliente y pedido</div>
+                <div class="mt-3">
+                    ${renderDetailRow('Cliente', order.customer_name)}
+                    ${renderDetailRow('Telefono', order.phone)}
+                    ${renderDetailRow('Producto', order.product_label)}
+                    ${renderDetailRow('Litros', order.quantity_liters)}
+                    ${renderDetailRow('Fecha pedido', order.order_date)}
+                    ${renderDetailRow('Fecha reparto', order.delivery_date)}
+                    ${renderDetailRow('Revision', order.review_state)}
+                    ${renderDetailRow('Motivo revision', order.review_reason)}
+                    ${renderDetailRow('Notas', order.notes)}
+                </div>
+            </section>
+            <section class="rounded-2xl bg-slate-50 p-4">
+                <div class="text-xs font-semibold uppercase tracking-[0.28em] text-brand-navy">Direccion y geocodificacion</div>
+                <div class="mt-3">
+                    ${renderDetailRow('Direccion original', order.raw_address || order.manual_input_address)}
+                    ${renderDetailRow('Direccion encontrada', order.matched_address)}
+                    ${renderDetailRow('Codigo postal', order.postal_code)}
+                    ${renderDetailRow('Poblacion', order.city)}
+                    ${renderDetailRow('Provincia', order.province)}
+                    ${renderDetailRow('Coordenadas', (order.lat && order.lon) ? `${order.lat}, ${order.lon}` : '-')}
+                    ${renderDetailRow('Validacion', order.validation_state)}
+                    ${renderDetailRow('Notas validacion', order.validation_notes)}
+                    ${renderDetailRow('Fuente geocodigo', order.geocode_source)}
+                    ${renderDetailRow('Confianza', order.geocode_confidence != null ? `${Math.round(order.geocode_confidence * 100)}%` : '-')}
+                </div>
+            </section>
+            ${payloadPretty ? `
+            <section class="rounded-2xl bg-slate-50 p-4">
+                <div class="text-xs font-semibold uppercase tracking-[0.28em] text-brand-navy">Payload original</div>
+                <pre class="mt-3 overflow-x-auto rounded-2xl bg-slate-900 p-4 text-xs text-slate-100">${escapeHtml(payloadPretty)}</pre>
+            </section>` : ''}
+        `;
+    }
+
+    function fillManualOrderModal(button) {
+        document.getElementById('manualOrderTitle').textContent = 'Editar pedido manual';
+        document.getElementById('manual-order-id').value = button.dataset.orderId;
+        document.getElementById('manual-customer-name').value = button.dataset.customer || '';
+        document.getElementById('manual-phone').value = button.dataset.phone || '';
+        document.getElementById('manual-street').value = button.dataset.street || '';
+        document.getElementById('manual-number').value = button.dataset.number || '';
+        document.getElementById('manual-city').value = button.dataset.city || '';
+        document.getElementById('manual-province').value = button.dataset.province || '';
+        document.getElementById('manual-postal-code').value = button.dataset.postalCode || '';
+        document.getElementById('manual-product').value = button.dataset.product || 'GOA';
+        document.getElementById('manual-liters').value = button.dataset.liters || '';
+        document.getElementById('manual-delivery-date').value = button.dataset.delivery || '{{ today.isoformat() }}';
+        document.getElementById('manual-notes').value = button.dataset.notes || '';
+        document.getElementById('manualOrderModal').classList.add('active');
+    }
+
+    function ensureManualLocationMap() {
+        if (manualLocationMap) {
+            return manualLocationMap;
+        }
+        manualLocationMap = L.map('manual-location-map');
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors',
+        }).addTo(manualLocationMap);
+        manualLocationMap.on('click', (event) => {
+            setManualLocationMarker(event.latlng.lat, event.latlng.lng);
+        });
+        return manualLocationMap;
+    }
+
+    function setManualLocationMarker(lat, lon) {
+        const parsedLat = parseFloat(lat);
+        const parsedLon = parseFloat(lon);
+        if (Number.isNaN(parsedLat) || Number.isNaN(parsedLon)) {
+            return;
+        }
+        const map = ensureManualLocationMap();
+        const latInput = document.getElementById('manual-location-lat');
+        const lonInput = document.getElementById('manual-location-lon');
+        latInput.value = parsedLat.toFixed(6);
+        lonInput.value = parsedLon.toFixed(6);
+        if (!manualLocationMarker) {
+            manualLocationMarker = L.marker([parsedLat, parsedLon], { draggable: true }).addTo(map);
+            manualLocationMarker.on('dragend', () => {
+                const current = manualLocationMarker.getLatLng();
+                latInput.value = current.lat.toFixed(6);
+                lonInput.value = current.lng.toFixed(6);
+            });
+        } else {
+            manualLocationMarker.setLatLng([parsedLat, parsedLon]);
+        }
+        map.setView([parsedLat, parsedLon], Math.max(map.getZoom(), 16));
+    }
+
+    function openManualLocationModal(button) {
+        const rawAddress = button.dataset.rawAddress || '-';
+        const matchedAddress = button.dataset.matchedAddress || '';
+        const labelInput = document.getElementById('manual-location-label');
+        const searchInput = document.getElementById('manual-location-search');
+        document.getElementById('manual-location-order-id').value = button.dataset.orderId;
+        document.getElementById('manual-location-address').textContent = rawAddress;
+        labelInput.value = matchedAddress || rawAddress;
+        searchInput.value = matchedAddress || rawAddress;
+        document.getElementById('manualLocationModal').classList.add('active');
+        const map = ensureManualLocationMap();
+        setTimeout(() => {
+            map.invalidateSize();
+            const lat = parseFloat(button.dataset.lat || '');
+            const lon = parseFloat(button.dataset.lon || '');
+            if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+                setManualLocationMarker(lat, lon);
+            } else {
+                map.setView([39.4765, -6.3722], 8);
+                if (manualLocationMarker) {
+                    map.removeLayer(manualLocationMarker);
+                    manualLocationMarker = null;
+                }
+                document.getElementById('manual-location-lat').value = '';
+                document.getElementById('manual-location-lon').value = '';
+            }
+        }, 50);
+    }
+
+    function closeManualLocationModal() {
+        document.getElementById('manualLocationModal').classList.remove('active');
+    }
+
+    async function saveManualLocation() {
+        const orderId = document.getElementById('manual-location-order-id').value;
+        const lat = parseFloat(document.getElementById('manual-location-lat').value || '');
+        const lon = parseFloat(document.getElementById('manual-location-lon').value || '');
+        const label = document.getElementById('manual-location-label').value.trim();
+        if (Number.isNaN(lat) || Number.isNaN(lon)) {
+            showToast('Selecciona un punto valido en el mapa', 'error');
+            return;
+        }
+        const response = await fetch(`/api/orders/${orderId}/address-validation/manual-location`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lat, lon, label }),
+        });
+        const data = await response.json();
+        if (!data.success) {
+            showToast(data.error || 'No se pudo guardar la ubicacion manual', 'error');
+            return;
+        }
+        closeManualLocationModal();
+        showToast('Ubicacion manual guardada', 'success');
+        setTimeout(() => location.reload(), 500);
+    }
+
+    async function searchManualLocationSuggestion() {
+        const orderId = document.getElementById('manual-location-order-id').value;
+        const query = document.getElementById('manual-location-search').value.trim();
+        if (!query) {
+            showToast('Escribe un texto para buscar una sugerencia', 'error');
+            return;
+        }
+        const response = await fetch(`/api/orders/${orderId}/address-validation/manual-location/search`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query }),
+        });
+        const data = await response.json();
+        if (!data.success) {
+            showToast(data.error || 'No se encontro una sugerencia util', 'error');
+            return;
+        }
+        document.getElementById('manual-location-label').value = data.result.label || query;
+        setManualLocationMarker(data.result.lat, data.result.lon);
+        showToast(`Sugerencia recibida por ${data.provider}`, 'success');
+    }
+
+    async function submitManualOrder() {
+        const orderId = document.getElementById('manual-order-id').value;
+        const payload = {
+            customer_name: document.getElementById('manual-customer-name').value.trim(),
+            phone: document.getElementById('manual-phone').value.trim(),
+            street: document.getElementById('manual-street').value.trim(),
+            number: document.getElementById('manual-number').value.trim(),
+            city: document.getElementById('manual-city').value.trim(),
+            province: document.getElementById('manual-province').value.trim(),
+            postal_code: document.getElementById('manual-postal-code').value.trim(),
+            product_code: document.getElementById('manual-product').value,
+            quantity_liters: parseInt(document.getElementById('manual-liters').value || '0', 10),
+            delivery_date: document.getElementById('manual-delivery-date').value,
+            notes: document.getElementById('manual-notes').value.trim(),
+        };
+        if (!payload.customer_name || !payload.street || !payload.city || !payload.province || !payload.quantity_liters) {
+            showToast('Faltan datos del pedido manual', 'error');
+            return;
+        }
+
+        const url = orderId ? `/api/orders/${orderId}` : '/api/orders';
+        const method = orderId ? 'PUT' : 'POST';
+        const response = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!data.success) {
+            showToast(data.error || 'No se pudo guardar el pedido', 'error');
+            return;
+        }
+        closeModal('manualOrderModal');
+        showToast(orderId ? 'Pedido manual actualizado' : 'Pedido manual creado', 'success');
+        setTimeout(() => location.reload(), 700);
+    }
+
+    async function runImport() {
+        showToast('Importando pedidos desde Proconsi...', 'info');
+        const response = await fetch('/api/import/proconsi/run', { method: 'POST' });
+        const data = await response.json();
+        if (!data.success) {
+            showToast(data.error || 'No se pudo importar', 'error');
+            return;
+        }
+        const parts = [
+            `Importacion completada`,
+            `${data.rows_imported} nuevos`,
+            `${data.rows_updated} actualizados`,
+        ];
+        if (data.rows_deactivated) {
+            parts.push(`${data.rows_deactivated} cerrados o ausentes`);
+        }
+        showToast(parts.join(' · '), 'success');
+        setTimeout(() => location.reload(), 900);
+    }
+
+    async function bulkReview(reviewState, orderIds) {
+        const response = await fetch('/api/orders/review', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_ids: orderIds, review_state: reviewState, review_reason: 'revision_web' }),
+        });
+        const data = await response.json();
+        if (!data.success) {
+            showToast(data.error || 'No se pudo actualizar la revision', 'error');
+            return;
+        }
+        showToast(`${data.updated} pedidos actualizados`, 'success');
+        setTimeout(() => location.reload(), 600);
+    }
+
+    async function setAddressValidation(orderId, validationState) {
+        const response = await fetch(`/api/orders/${orderId}/address-validation`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ validation_state: validationState }),
+        });
+        const data = await response.json();
+        if (!data.success) {
+            showToast(data.error || 'No se pudo validar la direccion', 'error');
+            return;
+        }
+        showToast('Direccion actualizada', 'success');
+        setTimeout(() => location.reload(), 500);
+    }
+
+    async function reopenAddressValidation(orderId) {
+        const response = await fetch(`/api/orders/${orderId}/address-validation/reopen`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+        });
+        const data = await response.json();
+        if (!data.success) {
+            showToast(data.error || 'No se pudo reabrir la validacion', 'error');
+            return;
+        }
+        showToast('Validacion reabierta', 'success');
+        setTimeout(() => location.reload(), 500);
+    }
+
+    async function retryAddressSuggestions() {
+        showToast('Buscando sugerencias para direcciones pendientes...', 'info');
+        const response = await fetch('/api/orders/address-validation/retry', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ limit: 50 }),
+        });
+        const data = await response.json();
+        if (!data.success) {
+            showToast(data.error || 'No se pudieron recalcular las sugerencias', 'error');
+            return;
+        }
+        const parts = [
+            `Revisadas ${data.processed} direcciones`,
+            `coincidencias nuevas: ${data.matched}`,
+        ];
+        if (data.auto_validated) parts.push(`auto-validadas: ${data.auto_validated}`);
+        if (data.rate_limited) parts.push(`rate limit: ${data.rate_limited}`);
+        if (data.failed) parts.push(`errores: ${data.failed}`);
+        showToast(parts.join(' · '), data.failed ? 'error' : 'success');
+        setTimeout(() => location.reload(), 800);
+    }
+
+    async function calculateRoute() {
+        const selectedVehicle = document.getElementById('route-vehicle').selectedOptions[0];
+        const isMixedVehicle = selectedVehicle?.dataset.mixed === '1';
+        const payload = {
+            route_date: document.getElementById('route-date').value,
+            product_code: isMixedVehicle ? 'MIXED' : document.getElementById('route-product').value,
+            vehicle_id: parseInt(document.getElementById('route-vehicle').value || '0', 10),
+        };
+        const response = await fetch('/api/routes/calculate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!data.success) {
+            showToast(data.error || 'No se pudo calcular la ruta', 'error');
+            return;
+        }
+        showToast(`Ruta calculada: ${data.total_deliveries} entregas`, 'success');
+        window.location.href = data.redirect_url;
+    }
+
+    function updateRouteControls() {
+        const vehicleSelect = document.getElementById('route-vehicle');
+        const productSelect = document.getElementById('route-product');
+        const helpText = document.getElementById('route-help-text');
+        const productLabels = {
+            GOA: 'Gasóleo A',
+            GOB: 'Gasóleo B',
+            SP95: 'Sin Plomo 95',
+            MIXED: 'mezcla GOA/GOB',
+        };
+        const mixedOption = Array.from(productSelect.options).find((option) => option.value === 'MIXED');
+        const selectedVehicle = vehicleSelect.selectedOptions[0];
+        const isMixedVehicle = selectedVehicle?.dataset.mixed === '1';
+        const vehicleProductCode = selectedVehicle?.dataset.productCode || 'GOA';
+        if (isMixedVehicle) {
+            if (mixedOption) mixedOption.disabled = false;
+            productSelect.value = 'MIXED';
+            productSelect.disabled = true;
+            helpText.textContent = 'Este vehiculo mezcla GOA y GOB en una sola ruta y controla la capacidad por compartimento.';
+        } else {
+            if (mixedOption) mixedOption.disabled = true;
+            productSelect.value = vehicleProductCode;
+            productSelect.disabled = true;
+            helpText.textContent = `Este vehiculo solo calcula rutas de ${productLabels[vehicleProductCode] || vehicleProductCode}.`;
+        }
+    }
+
+    document.getElementById('run-import').addEventListener('click', runImport);
+    document.getElementById('manual-order-submit').addEventListener('click', submitManualOrder);
+    document.getElementById('manual-location-submit').addEventListener('click', saveManualLocation);
+    document.getElementById('manual-location-search-btn').addEventListener('click', searchManualLocationSuggestion);
+    document.getElementById('calculate-route').addEventListener('click', calculateRoute);
+    document.getElementById('retry-address-suggestions')?.addEventListener('click', retryAddressSuggestions);
+    document.getElementById('route-vehicle').addEventListener('change', updateRouteControls);
+    updateRouteControls();
+
+    document.querySelectorAll('[data-review-single]').forEach((button) => {
+        button.addEventListener('click', () => bulkReview(button.dataset.reviewSingle, [parseInt(button.dataset.orderId, 10)]));
+    });
+
+    document.querySelectorAll('[data-edit-manual]').forEach((button) => {
+        button.addEventListener('click', () => fillManualOrderModal(button));
+    });
+
+    document.querySelectorAll('[data-order-detail]').forEach((button) => {
+        button.addEventListener('click', () => openOrderDetailModal(button.dataset.orderDetail));
+    });
+
+    document.querySelectorAll('[data-map-validate]').forEach((button) => {
+        button.addEventListener('click', () => openManualLocationModal(button));
+    });
+
+    document.querySelectorAll('[data-bulk-review]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const ids = Array.from(document.querySelectorAll('.order-selector:checked')).map((checkbox) => parseInt(checkbox.value, 10));
+            if (!ids.length) {
+                showToast('Selecciona al menos un pedido', 'error');
+                return;
+            }
+            bulkReview(button.dataset.bulkReview, ids);
+        });
+    });
+
+    document.querySelector('[data-select-all]').addEventListener('click', () => {
+        document.querySelectorAll('.order-selector').forEach((checkbox) => {
+            checkbox.checked = true;
+        });
+    });
+</script>
+{% endblock %}

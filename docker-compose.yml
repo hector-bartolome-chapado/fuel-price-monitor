@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  fuel-monitor:
+    build: .
+    container_name: fuel-price-monitor
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - fuel_data:/app/data
+    env_file:
+      - .env
+    environment:
+      - TZ=Europe/Madrid
+
+volumes:
+  fuel_data:
+    driver: local

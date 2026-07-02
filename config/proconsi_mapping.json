@@ -1,0 +1,26 @@
+{
+  "_meta": {
+    "pending_values": ["PENDIENTE", "P", "PEND", "ABIERTO", "OPEN", "DESBLOQUEADO"],
+    "date_formats": ["%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"]
+  },
+  "order_id": ["pedido", "CODPED"],
+  "line_id": ["linea", "LINEA"],
+  "customer_code": ["cliente", "CODCLI"],
+  "customer_name": ["nombre", "CLIENTE"],
+  "road_type": ["vp", "VP"],
+  "address": ["direccion", "DIRECCION"],
+  "address_number": ["numero", "NUMERO"],
+  "address_extra": ["direccion2", "DIRECCION2"],
+  "postal_code": ["cp", "CP"],
+  "city": ["poblacion", "POBLACION"],
+  "province": ["provincia", "PROVINCIA"],
+  "phone": ["clietelefono1", "clietelefono2", "clietelefono3", "TELEFONO"],
+  "delivery_date": ["fechaser", "FECHA_REP"],
+  "order_date": ["fecha", "FECHA_PED"],
+  "product": ["articulo", "artidescri", "PRODUCTO"],
+  "liters": ["litros", "LITROS"],
+  "status": ["estado", "ESTADO"],
+  "geopos": ["gp", "GP", "geopos", "GEOPOS"],
+  "lat": ["latitud", "LATITUD"],
+  "lon": ["longitud", "LONGITUD"]
+}

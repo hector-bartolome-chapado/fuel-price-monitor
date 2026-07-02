@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% if auth_enabled %}
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    {% endif %}
+    <title>{% block title %}EXAMPLE COMPANY Monitor{% endblock %} - EXAMPLE COMPANY</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+        rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: "#18314f",
+                        "primary-dark": "#102238",
+                        "primary-content": "#ffffff",
+                        "bg-main": "#f8fafc",
+                        "bg-card": "#ffffff",
+                        "border-main": "#e2e8f0",
+                        "text-main": "#0f172a",
+                        "text-sub": "#64748b",
+                        "brand-navy": "#18314f",
+                        "brand-navy-strong": "#102238",
+                        "brand-navy-soft": "#27486e",
+                        "brand-amber": "#f3b21b",
+                        "brand-amber-soft": "#fff4cf",
+                        "brand-mist": "#eef4fb",
+                    },
+                    fontFamily: {
+                        display: ["Manrope", "sans-serif"],
+                        sans: ["Manrope", "sans-serif"],
+                    },
+                    borderRadius: {
+                        DEFAULT: "0.5rem",
+                        lg: "0.75rem",
+                        xl: "1rem",
+                        "2xl": "1.5rem",
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+
+        /* Toast notifications */
+        .toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 9999;
+        }
+
+        .toast {
+            background-color: #102238;
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: 8px;
+            border-left: 4px solid #18314f;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            min-width: 300px;
+        }
+
+        .toast.success {
+            border-left-color: #10b981;
+        }
+
+        .toast.error {
+            border-left-color: #ef4444;
+        }
+
+        .toast.info {
+            border-left-color: #18314f;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes fadeOut {
+            from {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            to {
+                opacity: 0;
+                transform: scale(0.95);
+            }
+        }
+
+        /* Modal system */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            padding: 1.5rem;
+            background-color: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+            justify-content: center;
+            align-items: flex-start;
+            overflow-y: auto;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        .modal {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 1rem;
+            width: 100%;
+            max-width: 40rem;
+            max-height: calc(100vh - 3rem);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+            transform: scale(0.95);
+            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            margin: auto;
+        }
+
+        .modal-overlay.active .modal {
+            transform: scale(1);
+        }
+
+        .modal-header {
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-header h3 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .modal-close {
+            color: #94a3b8;
+            font-size: 1.5rem;
+            line-height: 1;
+            cursor: pointer;
+            background: none;
+            border: none;
+        }
+
+        .modal-close:hover {
+            color: #334155;
+        }
+
+        .modal-body {
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            overflow-y: auto;
+            min-height: 0;
+        }
+
+        .modal-footer {
+            padding: 1rem 2rem;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.75rem;
+            background-color: #f8fafc;
+            border-bottom-left-radius: 1rem;
+            border-bottom-right-radius: 1rem;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .form-group label {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #334155;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            color: #0f172a;
+            border-radius: 0.5rem;
+            padding: 0.625rem 0.875rem;
+            font-size: 0.875rem;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            border-color: #18314f;
+            box-shadow: 0 0 0 2px rgba(24, 49, 79, 0.15);
+        }
+
+        /* Buttons */
+        .btn {
+            padding: 0.5rem 1.25rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #18314f 0%, #27486e 100%);
+            color: white;
+            border: none;
+            box-shadow: 0 10px 25px -16px rgba(24, 49, 79, 0.9);
+        }
+
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #102238 0%, #18314f 100%);
+            box-shadow: 0 14px 30px -18px rgba(16, 34, 56, 0.95);
+        }
+
+        .btn-ghost {
+            background-color: transparent;
+            color: #64748b;
+            border: 1px solid transparent;
+        }
+
+        .btn-ghost:hover {
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+
+        .brand-mark {
+            position: relative;
+            width: 3rem;
+            height: 2rem;
+        }
+
+        .brand-mark::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border: 0.42rem solid #ffffff;
+            border-right: 0;
+            border-radius: 999px 0 0 999px;
+            opacity: 0.98;
+        }
+
+        .brand-mark::after {
+            content: "";
+            position: absolute;
+            width: 0.78rem;
+            height: 0.78rem;
+            border-radius: 999px;
+            background: #f3b21b;
+            left: 1.55rem;
+            top: 0.61rem;
+            box-shadow: 0 0 18px rgba(243, 178, 27, 0.45);
+        }
+
+        .nav-link {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 0.875rem;
+            padding: 0.9rem 1rem;
+            border-radius: 1rem;
+            transition: all 0.22s ease;
+        }
+
+        .nav-link::before {
+            content: "";
+            position: absolute;
+            left: 0.35rem;
+            top: 0.8rem;
+            bottom: 0.8rem;
+            width: 0.2rem;
+            border-radius: 999px;
+            background: transparent;
+            transition: background 0.22s ease;
+        }
+
+        .nav-link-active {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.09) 100%);
+            color: #ffffff;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+        }
+
+        .nav-link-active::before {
+            background: #f3b21b;
+        }
+
+        .nav-link-idle {
+            color: rgba(226, 232, 240, 0.8);
+        }
+
+        .nav-link-idle:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .nav-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 2.5rem;
+            height: 2.5rem;
+            border-radius: 0.9rem;
+            background: rgba(255, 255, 255, 0.08);
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+        }
+
+        .app-sidebar {
+            width: 18rem;
+            transition: width 0.22s ease, transform 0.22s ease;
+        }
+
+        body.layout-sidebar-collapsed .app-sidebar {
+            width: 5.25rem;
+        }
+
+        body.layout-sidebar-collapsed .sidebar-expanded-only {
+            display: none !important;
+        }
+
+        body.layout-sidebar-collapsed .sidebar-top,
+        body.layout-sidebar-collapsed .sidebar-footer,
+        body.layout-sidebar-collapsed .sidebar-nav {
+            padding-left: 0.8rem;
+            padding-right: 0.8rem;
+        }
+
+        body.layout-sidebar-collapsed .nav-link {
+            justify-content: center;
+            padding-left: 0.65rem;
+            padding-right: 0.65rem;
+        }
+
+        body.layout-sidebar-collapsed .nav-link::before {
+            display: none;
+        }
+
+        .app-topbar {
+            transition: padding 0.22s ease, min-height 0.22s ease;
+        }
+    </style>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+
+<body
+    class="bg-bg-main text-text-main font-display antialiased overflow-hidden selection:bg-primary selection:text-white">
+    <script>
+        (function restoreLayoutState() {
+            try {
+                const sidebarPreference = localStorage.getItem("layoutSidebarCollapsedV2");
+                if (sidebarPreference === null || sidebarPreference === "1") {
+                    document.body.classList.add("layout-sidebar-collapsed");
+                }
+            } catch (error) {
+                // Layout preferences are optional; ignore storage errors.
+                document.body.classList.add("layout-sidebar-collapsed");
+            }
+        })();
+    </script>
+
+    <div class="flex h-screen w-full">
+        <!-- Sidebar -->
+        <aside
+            id="appSidebar"
+            class="app-sidebar flex-shrink-0 flex flex-col bg-gradient-to-b from-brand-navy via-brand-navy to-brand-navy-strong text-white border-r border-slate-800 shadow-[20px_0_60px_-40px_rgba(16,34,56,0.95)]">
+            <div class="sidebar-top px-6 pt-6 pb-5 border-b border-white/10">
+                <div class="flex items-center gap-3">
+                    <div class="brand-mark sidebar-expanded-only"></div>
+                    <div class="sidebar-expanded-only flex flex-col">
+                        <span class="text-[1.7rem] leading-none font-extrabold tracking-[0.08em]">EXAMPLE COMPANY</span>
+                        <span class="text-[0.7rem] uppercase tracking-[0.34em] text-slate-300">combustibles y lubricantes</span>
+                    </div>
+                    <button id="toggleSidebar" type="button" class="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-white ring-1 ring-white/10 hover:bg-white/15" title="Plegar menu">
+                        <span class="material-symbols-outlined text-xl">left_panel_close</span>
+                    </button>
+                </div>
+                <div class="sidebar-expanded-only mt-5 rounded-2xl bg-white/8 px-4 py-3 shadow-inner shadow-black/10 ring-1 ring-white/8">
+                    <div class="text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-slate-300">Centro de control</div>
+                    <div class="mt-1 text-sm font-medium text-white">Monitor de compras, precios y recepci&oacute;n de ofertas.</div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav flex-1 overflow-y-auto py-6 px-4 space-y-2">
+                <a href="/"
+                    class="nav-link {% if request.endpoint == 'dashboard' %}nav-link-active{% else %}nav-link-idle{% endif %}">
+                    <span class="nav-icon material-symbols-outlined">dashboard</span>
+                    <span class="sidebar-expanded-only flex flex-col">
+                        <span class="text-sm font-semibold">Dashboard</span>
+                        <span class="text-xs text-slate-300/80">Lectura diaria de precios y comparativas.</span>
+                    </span>
+                </a>
+                <a href="/history"
+                    class="nav-link {% if request.endpoint == 'history' %}nav-link-active{% else %}nav-link-idle{% endif %}">
+                    <span class="nav-icon material-symbols-outlined">monitoring</span>
+                    <span class="sidebar-expanded-only flex flex-col">
+                        <span class="text-sm font-semibold">Historial</span>
+                        <span class="text-xs text-slate-300/80">Tendencias, cambios de l&iacute;der y estabilidad.</span>
+                    </span>
+                </a>
+                <a href="/orders"
+                    class="nav-link {% if request.endpoint in ['orders_page', 'delivery_route_detail', 'delivery_settings_page'] %}nav-link-active{% else %}nav-link-idle{% endif %}">
+                    <span class="nav-icon material-symbols-outlined">route</span>
+                    <span class="sidebar-expanded-only flex flex-col">
+                        <span class="text-sm font-semibold">Reparto</span>
+                        <span class="text-xs text-slate-300/80">Pedidos de venta, validacion y rutas de entrega.</span>
+                    </span>
+                </a>
+                <a href="/suppliers"
+                    class="nav-link {% if request.endpoint == 'suppliers_page' %}nav-link-active{% else %}nav-link-idle{% endif %}">
+                    <span class="nav-icon material-symbols-outlined">local_shipping</span>
+                    <span class="sidebar-expanded-only flex flex-col">
+                        <span class="text-sm font-semibold">Proveedores</span>
+                        <span class="text-xs text-slate-300/80">Cobertura por petrolera y disponibilidad.</span>
+                    </span>
+                </a>
+                <a href="/emails"
+                    class="nav-link {% if request.endpoint == 'emails_page' %}nav-link-active{% else %}nav-link-idle{% endif %}">
+                    <span class="nav-icon material-symbols-outlined">mail</span>
+                    <span class="sidebar-expanded-only flex flex-col">
+                        <span class="text-sm font-semibold">Correos</span>
+                        <span class="text-xs text-slate-300/80">Entrada IMAP, precios reenviados y trazabilidad.</span>
+                    </span>
+                </a>
+                <a href="/diagnostics"
+                    class="nav-link {% if request.endpoint == 'diagnostics_page' %}nav-link-active{% else %}nav-link-idle{% endif %}">
+                    <span class="nav-icon material-symbols-outlined">medical_information</span>
+                    <span class="sidebar-expanded-only flex flex-col">
+                        <span class="text-sm font-semibold">Diagnostico</span>
+                        <span class="text-xs text-slate-300/80">Importaciones, geocodificacion y errores operativos.</span>
+                    </span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer p-4 border-t border-white/10">
+                <div class="rounded-2xl bg-white/8 p-4 ring-1 ring-white/8">
+                    <div class="flex items-center gap-3">
+                        <div
+                            class="h-10 w-10 rounded-2xl bg-gradient-to-br from-brand-amber to-amber-300 flex items-center justify-center text-brand-navy text-sm font-extrabold shadow-sm">
+                            BG
+                        </div>
+                        <div class="sidebar-expanded-only flex flex-col">
+                            <span class="text-sm font-semibold text-white">Bartolom&eacute; Gil</span>
+                            <span class="text-xs text-slate-300">Administraci&oacute;n EXAMPLE COMPANY</span>
+                        </div>
+                    </div>
+                    <div class="sidebar-expanded-only mt-3 flex items-center gap-2 text-[0.72rem] text-slate-300">
+                        <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.55)]"></span>
+                        Plataforma conectada y operativa
+                    </div>
+                    {% if auth_enabled %}
+                    <form method="post" action="{{ url_for('logout_page') }}" class="mt-4">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-white/10 px-3 py-2.5 text-sm font-bold text-white ring-1 ring-white/10 hover:bg-white/15" title="Cerrar sesion">
+                            <span class="material-symbols-outlined text-lg">logout</span>
+                            <span class="sidebar-expanded-only">Salir</span>
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 flex flex-col min-w-0 overflow-hidden bg-bg-main">
+            <!-- Top Header -->
+            <header
+                id="appTopbar"
+                class="app-topbar px-5 py-2.5 border-b border-border-main bg-white/95 backdrop-blur sticky top-0 z-20 shadow-[0_24px_50px_-42px_rgba(15,23,42,0.25)] md:px-8">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex min-w-0 items-center gap-3">
+                        <h2 class="topbar-title truncate text-[1.08rem] font-extrabold text-text-main tracking-tight md:text-[1.18rem]">{% block page_title %}Panel de Control{%
+                            endblock %}</h2>
+                        <span class="hidden shrink-0 items-center rounded-full bg-brand-mist px-3 py-1 text-[0.62rem] font-bold uppercase tracking-[0.22em] text-brand-navy md:inline-flex">EXAMPLE COMPANY</span>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <div class="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-[0.68rem] font-semibold text-emerald-700 sm:flex">
+                            <span class="inline-flex h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.45)]"></span>
+                            Sistema activo
+                        </div>
+                        {% if auth_enabled %}
+                        <form method="post" action="{{ url_for('logout_page') }}" class="m-0">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[0.72rem] font-bold text-slate-700 hover:bg-slate-50" title="Cerrar sesion">
+                                <span class="material-symbols-outlined text-base">logout</span>
+                                <span class="hidden sm:inline">Salir</span>
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </header>
+
+            <!-- Dynamic Content Scrollable Area -->
+            <div class="flex-1 overflow-y-auto p-4 md:p-8">
+                <div class="w-full max-w-[1800px] mx-auto flex flex-col gap-6">
+                    {% block content %}{% endblock %}
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Toast notifications -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Modal: Revisar Correos con fecha -->
+    <div id="emailCheckModal" class="modal-overlay" onclick="if(event.target===this)closeEmailCheckModal()">
+        <div class="modal" style="max-width:26rem">
+            <div class="modal-header">
+                <h3><span class="material-symbols-outlined align-middle mr-1 text-primary">mark_email_unread</span>
+                    Revisar Correos</h3>
+                <button class="modal-close" onclick="closeEmailCheckModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="text-sm text-text-sub">Elige desde qu&eacute; fecha recuperar correos. &Uacute;til cuando el sistema estuvo
+                    apagado varios d&iacute;as y hay correos sin procesar.</p>
+                <div class="form-group">
+                    <label for="emailSinceDate">Revisar desde el d&iacute;a</label>
+                    <input type="date" id="emailSinceDate" />
+                </div>
+                <div class="flex gap-2 flex-wrap">
+                    <button class="btn btn-ghost text-xs" onclick="setEmailDaysAgo(0)">Hoy</button>
+                    <button class="btn btn-ghost text-xs" onclick="setEmailDaysAgo(1)">Ayer</button>
+                    <button class="btn btn-ghost text-xs" onclick="setEmailDaysAgo(3)">Hace 3 d&iacute;as</button>
+                    <button class="btn btn-ghost text-xs" onclick="setEmailDaysAgo(7)">Hace 7 d&iacute;as</button>
+                    <button class="btn btn-ghost text-xs" onclick="setEmailDaysAgo(14)">Hace 14 d&iacute;as</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" onclick="closeEmailCheckModal()">Cancelar</button>
+                <button class="btn btn-primary" onclick="confirmEmailCheck()">
+                    <span class="material-symbols-outlined text-base align-middle mr-1">search</span>
+                    Buscar correos
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {% if auth_enabled %}
+    <script>
+        (function attachCsrfToSameOriginFetch() {
+            const tokenMeta = document.querySelector('meta[name="csrf-token"]');
+            const token = tokenMeta ? tokenMeta.content : "";
+            const unsafeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+            const nativeFetch = window.fetch.bind(window);
+
+            function isSameOrigin(resource) {
+                try {
+                    const url = resource instanceof Request ? resource.url : resource;
+                    const parsed = new URL(url, window.location.origin);
+                    return parsed.origin === window.location.origin;
+                } catch (error) {
+                    return false;
+                }
+            }
+
+            window.fetch = function secureFetch(resource, options = {}) {
+                const requestMethod = options.method || (resource instanceof Request ? resource.method : "GET");
+                const method = String(requestMethod || "GET").toUpperCase();
+                if (token && unsafeMethods.has(method) && isSameOrigin(resource)) {
+                    const headers = new Headers(options.headers || (resource instanceof Request ? resource.headers : undefined));
+                    if (!headers.has("X-CSRF-Token")) {
+                        headers.set("X-CSRF-Token", token);
+                    }
+                    options = { ...options, headers };
+                }
+                return nativeFetch(resource, options);
+            };
+        })();
+    </script>
+    {% endif %}
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script>
+        (function initLayoutToggles() {
+            const sidebarButton = document.getElementById("toggleSidebar");
+
+            function setIcon(button, expandedIcon, collapsedIcon, collapsed) {
+                const icon = button ? button.querySelector(".material-symbols-outlined") : null;
+                if (icon) icon.textContent = collapsed ? collapsedIcon : expandedIcon;
+            }
+
+            function syncIcons() {
+                setIcon(
+                    sidebarButton,
+                    "left_panel_close",
+                    "left_panel_open",
+                    document.body.classList.contains("layout-sidebar-collapsed")
+                );
+            }
+
+            if (sidebarButton) {
+                sidebarButton.addEventListener("click", () => {
+                    const collapsed = document.body.classList.toggle("layout-sidebar-collapsed");
+                    try { localStorage.setItem("layoutSidebarCollapsedV2", collapsed ? "1" : "0"); } catch (error) {}
+                    syncIcons();
+                });
+            }
+
+            syncIcons();
+        })();
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+
+</html>

@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Configuracion reparto{% endblock %}
+{% block page_title %}Configuracion reparto{% endblock %}
+
+{% block content %}
+<section class="grid gap-6 xl:grid-cols-2">
+    <article class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Origen Proconsi</div>
+        <dl class="mt-4 space-y-3 text-sm">
+            <div><dt class="font-semibold text-text-main">Ruta DBF</dt><dd class="text-text-sub">{{ config_view.dbf_source or 'Sin configurar' }}</dd></div>
+            <div><dt class="font-semibold text-text-main">Tabla logica</dt><dd class="text-text-sub">{{ config_view.dbf_table or 'Automatica' }}</dd></div>
+            <div><dt class="font-semibold text-text-main">Snapshots</dt><dd class="text-text-sub">{{ config_view.snapshot_dir }}</dd></div>
+        </dl>
+    </article>
+    <article class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Operacion</div>
+        <dl class="mt-4 space-y-3 text-sm">
+            <div><dt class="font-semibold text-text-main">Routing provider</dt><dd class="text-text-sub">{{ config_view.routing_provider }}</dd></div>
+            <div><dt class="font-semibold text-text-main">Max. entregas por enlace</dt><dd class="text-text-sub">{{ config_view.maps_chunk }}</dd></div>
+            <div><dt class="font-semibold text-text-main">WhatsApp</dt><dd class="text-text-sub">{% if config_view.whatsapp_configured %}Configurado{% else %}Pendiente{% endif %}</dd></div>
+        </dl>
+    </article>
+</section>
+
+<section class="mt-6 grid gap-6 xl:grid-cols-2">
+    <article class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Gasocentros activos</div>
+        <div class="mt-4 space-y-3 text-sm">
+            {% for gas_center in gas_centers %}
+            <div class="rounded-2xl bg-slate-50 p-4">
+                <div class="font-semibold text-text-main">{{ gas_center.code }} Â· {{ gas_center.name }}</div>
+                <div class="text-text-sub">{{ gas_center.address or '-' }}</div>
+                <div class="mt-1 text-xs text-slate-400">{{ gas_center.lat }}, {{ gas_center.lon }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </article>
+    <article class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Vehiculos</div>
+        <div class="mt-4 space-y-3 text-sm">
+            {% for vehicle in vehicles %}
+            <div class="rounded-2xl bg-slate-50 p-4">
+                <div class="font-semibold text-text-main">{{ vehicle.name }}</div>
+                <div class="text-text-sub">{{ route_product_names.get(vehicle.product_code, vehicle.product_code) }} · {{ vehicle.capacity_summary() }}</div>
+                <div class="mt-1 text-xs text-slate-400">{{ vehicle.start_name }} Â· {{ vehicle.start_lat }}, {{ vehicle.start_lon }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </article>
+</section>
+
+<section class="mt-6">
+    <article class="rounded-3xl border border-border-main bg-white p-6 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <div class="text-xs font-semibold uppercase tracking-[0.35em] text-brand-navy">Diagnostico Proconsi</div>
+                <p class="mt-2 max-w-3xl text-sm text-text-sub">
+                    Comprueba ruta, acceso al fichero, permisos de snapshot, lectura del origen y compatibilidad del mapping
+                    antes de intentar importar en el ordenador de oficina.
+                </p>
+            </div>
+            <button
+                id="runDiagnosticsBtn"
+                type="button"
+                class="rounded-full bg-brand-navy px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+            >
+                Comprobar
+            </button>
+        </div>
+
+        <div id="diagnosticsSummary" class="mt-5 hidden rounded-2xl border px-4 py-3 text-sm"></div>
+        <div id="diagnosticsList" class="mt-4 hidden space-y-3"></div>
+    </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const runBtn = document.getElementById("runDiagnosticsBtn");
+    const summary = document.getElementById("diagnosticsSummary");
+    const list = document.getElementById("diagnosticsList");
+
+    function setSummary(ok, text) {
+        summary.classList.remove("hidden", "border-emerald-200", "bg-emerald-50", "text-emerald-800", "border-rose-200", "bg-rose-50", "text-rose-800");
+        if (ok) {
+            summary.classList.add("border-emerald-200", "bg-emerald-50", "text-emerald-800");
+        } else {
+            summary.classList.add("border-rose-200", "bg-rose-50", "text-rose-800");
+        }
+        summary.textContent = text;
+    }
+
+    function renderChecks(checks) {
+        list.innerHTML = "";
+        list.classList.remove("hidden");
+        checks.forEach((check) => {
+            const statusTone = check.status === "ok"
+                ? "border-emerald-200 bg-emerald-50"
+                : "border-rose-200 bg-rose-50";
+            const badgeTone = check.status === "ok"
+                ? "bg-emerald-600 text-white"
+                : "bg-rose-600 text-white";
+
+            const item = document.createElement("article");
+            item.className = `rounded-2xl border p-4 ${statusTone}`;
+
+            const extraLines = [];
+            const extra = check.extra || {};
+            if (extra.resolved_path) extraLines.push(`Ruta detectada: ${extra.resolved_path}`);
+            if (extra.snapshot_path) extraLines.push(`Snapshot: ${extra.snapshot_path}`);
+            if (typeof extra.rows_read === "number") extraLines.push(`Filas leidas: ${extra.rows_read}`);
+            if (Array.isArray(extra.columns) && extra.columns.length) extraLines.push(`Columnas vistas: ${extra.columns.join(", ")}`);
+
+            item.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="font-semibold text-text-main">${check.label}</div>
+                    <span class="rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.25em] ${badgeTone}">
+                        ${check.code}
+                    </span>
+                </div>
+                <div class="mt-2 text-sm text-text-main">${check.detail}</div>
+                ${extraLines.length ? `<div class="mt-3 text-xs text-text-sub">${extraLines.join("<br>")}</div>` : ""}
+            `;
+            list.appendChild(item);
+        });
+    }
+
+    runBtn?.addEventListener("click", async () => {
+        runBtn.disabled = true;
+        runBtn.textContent = "Comprobando...";
+        list.classList.add("hidden");
+        summary.classList.add("hidden");
+        try {
+            const response = await fetch("{{ url_for('api_delivery_settings_diagnostics') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+            });
+            const payload = await response.json();
+            setSummary(Boolean(payload.ok), payload.summary || "Diagnostico completado.");
+            renderChecks(payload.checks || []);
+        } catch (error) {
+            setSummary(false, `No se pudo ejecutar el diagnostico: ${error}`);
+            renderChecks([
+                {
+                    code: "PROCONSI_FETCH_FAILED",
+                    label: "Diagnostico Proconsi",
+                    detail: "La peticion al diagnostico fallo antes de devolver resultado.",
+                    status: "error",
+                    extra: {},
+                },
+            ]);
+        } finally {
+            runBtn.disabled = false;
+            runBtn.textContent = "Comprobar";
+        }
+    });
+});
+</script>
+{% endblock %}

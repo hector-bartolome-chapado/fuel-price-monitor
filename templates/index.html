@@ -1,0 +1,610 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Radar Diario de Precios - {{ display_date.strftime('%d/%m/%Y') }}{% endblock %}
+
+{% block content %}
+<section class="overflow-hidden rounded-[28px] border border-slate-200 bg-[linear-gradient(135deg,#0f172a_0%,#11294b_68%,#1d4f7a_100%)] shadow-[0_24px_60px_rgba(15,23,42,0.12)]">
+  <div class="grid gap-6 px-6 py-6 lg:grid-cols-[minmax(0,1.55fr)_320px] lg:px-8">
+    <div>
+      <div class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-100">
+        <span class="h-2 w-2 rounded-full bg-emerald-400"></span> Dashboard visual
+      </div>
+      <h2 class="mt-4 max-w-3xl text-3xl font-black tracking-[-0.04em] text-white md:text-4xl">
+        Las gr&aacute;ficas mandan: mejor precio, diferencia y ranking en un vistazo.
+      </h2>
+      <p class="mt-3 max-w-2xl text-sm leading-6 text-slate-200/85">
+        Cada bloque resume un combustible y las comparativas quedan centradas en la gr&aacute;fica para leer precios sin bajar a la tabla.
+      </p>
+      <div class="mt-5 grid gap-3 md:grid-cols-3">
+        {% for product_code, product_name in product_names.items() %}
+        {% set rows = prices_by_product.get(product_code, []) %}
+        <article class="rounded-[22px] border border-white/15 bg-white/10 p-4 text-white backdrop-blur-sm">
+          <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0">
+              <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-300">{{ product_name }}</div>
+              <div class="mt-2 truncate text-sm font-semibold">{{ rows[0].supplier.name if rows else "Sin datos" }}</div>
+            </div>
+            <span class="shrink-0 rounded-full bg-white/10 px-2 py-1 text-[11px] font-semibold">{{ rows|length }} ofertas</span>
+          </div>
+          {% if rows %}
+          {% set best = rows[0] %}
+          {% set worst = rows[-1] %}
+          <div class="mt-4 flex items-end justify-between gap-4">
+            <div>
+              <div class="text-[11px] uppercase tracking-[0.18em] text-slate-300">Mejor &euro;/L</div>
+              <div
+                class="mt-1 text-3xl font-black tracking-[-0.04em]"
+                data-mode-value
+                data-decimals="3"
+                data-with-iva="{{ '%.5f'|format(best.final_price or 0) }}"
+                data-without-iva="{{ '%.5f'|format(best.price_with_transport or 0) }}"
+              >{{ '%.3f'|format(best.final_price or 0) }}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] uppercase tracking-[0.18em] text-slate-300">Rango</div>
+              <div
+                class="mt-1 rounded-full bg-white/10 px-3 py-1 text-sm font-semibold"
+                data-mode-value
+                data-decimals="3"
+                data-with-iva="{{ '%.5f'|format((worst.final_price or 0) - (best.final_price or 0)) }}"
+                data-without-iva="{{ '%.5f'|format((worst.price_with_transport or 0) - (best.price_with_transport or 0)) }}"
+              >{{ '%.3f'|format((worst.final_price or 0) - (best.final_price or 0)) }}</div>
+            </div>
+          </div>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+
+    <aside class="rounded-[24px] border border-slate-200 bg-white/92 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.08)]">
+      <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Controles</div>
+      <h3 class="mt-1 text-lg font-bold tracking-tight text-slate-900">Panel de operaci&oacute;n</h3>
+      <form method="get" action="/" class="mt-5 space-y-4">
+        <div>
+          <label for="date" class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Ver d&iacute;a</label>
+          <input type="date" name="date" id="date" value="{{ display_date.isoformat() }}" onchange="this.form.submit()" class="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900">
+        </div>
+        <div>
+          <label for="price-mode-select" class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Modo visual</label>
+          <select id="price-mode-select" class="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900">
+            <option value="with_iva">Con IVA</option>
+            <option value="without_iva">Sin IVA</option>
+          </select>
+        </div>
+      </form>
+      <div class="mt-4 grid gap-3">
+        <button onclick="openEmailCheckModal()" class="flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white">
+          <span class="material-symbols-outlined text-lg">mark_email_unread</span>Revisar correos
+        </button>
+        <button onclick="openManualPriceModal()" class="flex items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">
+          <span class="material-symbols-outlined text-lg">add_chart</span>Precio manual
+        </button>
+        {% if display_date.isoformat() != today.isoformat() %}
+        <a href="/" class="inline-flex items-center gap-2 text-sm font-semibold text-primary">
+          <span class="material-symbols-outlined text-base">arrow_back</span>Volver a hoy
+        </a>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="grid gap-6">
+  <div class="grid gap-6 xl:grid-cols-2">
+    {% for product_code, product_name in product_names.items() %}
+    {% set rows = prices_by_product.get(product_code, []) %}
+    {% if rows %}
+    {% set best = rows[0] %}
+    {% set worst = rows[-1] %}
+    <article class="rounded-[28px] border border-slate-200 bg-white shadow-[0_18px_48px_rgba(15,23,42,0.06)] {% if product_code == 'SP95' %}xl:col-span-2{% endif %}">
+      <div class="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 lg:flex-row lg:items-end lg:justify-between lg:px-6">
+        <div>
+          <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Radar principal</div>
+          <h3 class="mt-1 text-xl font-black tracking-tight text-slate-950">{{ product_name }}</h3>
+          <p class="mt-2 text-sm text-slate-600">Mejor proveedor: <span class="font-bold text-slate-900">{{ best.supplier.name }}</span></p>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+            <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Mejor precio</div>
+            <div
+              class="mt-1 text-2xl font-black tracking-[-0.04em] text-emerald-900"
+              data-mode-value
+              data-decimals="3"
+              data-with-iva="{{ '%.5f'|format(best.final_price or 0) }}"
+              data-without-iva="{{ '%.5f'|format(best.price_with_transport or 0) }}"
+            >{{ '%.3f'|format(best.final_price or 0) }}</div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Diferencia</div>
+            <div
+              class="mt-1 text-2xl font-black tracking-[-0.04em] text-slate-950"
+              data-mode-value
+              data-decimals="3"
+              data-with-iva="{{ '%.5f'|format((worst.final_price or 0) - (best.final_price or 0)) }}"
+              data-without-iva="{{ '%.5f'|format((worst.price_with_transport or 0) - (best.price_with_transport or 0)) }}"
+            >{{ '%.3f'|format((worst.final_price or 0) - (best.final_price or 0)) }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="px-4 py-5 lg:px-6">
+        <div class="rounded-[24px] bg-slate-50/70 p-3">
+          <div class="h-[560px] w-full" data-chart-shell data-product="{{ product_code }}">
+            <canvas id="dailyChart-{{ product_code }}"></canvas>
+          </div>
+        </div>
+      </div>
+    </article>
+    {% endif %}
+    {% endfor %}
+  </div>
+
+  <section class="rounded-[28px] border border-slate-200 bg-white p-5 shadow-[0_18px_48px_rgba(15,23,42,0.06)]">
+      <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Podio diario</div>
+      <h3 class="mt-1 text-lg font-black tracking-tight text-slate-950">Top 3 por producto</h3>
+      <div class="mt-4 space-y-5">
+        {% for product_code, product_name in product_names.items() %}
+        {% set rows = prices_by_product.get(product_code, []) %}
+        {% if rows %}
+        <div>
+          <div class="mb-3 flex items-center justify-between">
+            <h4 class="text-sm font-bold text-slate-900">{{ product_name }}</h4>
+            <span class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">{{ rows|length }} ofertas</span>
+          </div>
+          <div class="space-y-2">
+            {% for price in rows[:3] %}
+            <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3">
+              <div class="min-w-0 flex items-center gap-3">
+                <div class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">{{ loop.index }}</div>
+                <div class="min-w-0">
+                  <div class="truncate text-sm font-semibold text-slate-900">{{ price.supplier.name }}</div>
+                  <div class="text-xs text-slate-500">{{ "%.3f"|format(price.base_price or 0) }} &euro;/m&sup3;</div>
+                </div>
+              </div>
+              <div
+                class="rounded-full bg-white px-3 py-1 text-sm font-bold text-slate-950 shadow-sm"
+                data-mode-value
+                data-decimals="3"
+                data-with-iva="{{ '%.5f'|format(price.final_price or 0) }}"
+                data-without-iva="{{ '%.5f'|format(price.price_with_transport or 0) }}"
+              >{{ '%.3f'|format(price.final_price or 0) }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+    </section>
+</section>
+
+<section class="rounded-[28px] border border-slate-200 bg-white shadow-[0_18px_48px_rgba(15,23,42,0.06)]">
+  <div class="flex flex-col gap-2 border-b border-slate-100 px-5 py-5 lg:flex-row lg:items-end lg:justify-between lg:px-6">
+    <div>
+      <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Detalle secundario</div>
+      <h3 class="mt-1 text-lg font-black tracking-tight text-slate-950">Matriz completa de precios</h3>
+    </div>
+    <p class="text-sm text-slate-500">La tabla queda como apoyo. La lectura principal est&aacute; en las gr&aacute;ficas.</p>
+  </div>
+  <div class="divide-y divide-slate-100">
+    {% for product_code, product_name in product_names.items() %}
+    {% set rows = prices_by_product.get(product_code, []) %}
+    {% if rows %}
+    <div class="px-5 py-5 lg:px-6">
+      <div class="mb-3 flex items-center justify-between">
+        <h4 class="text-sm font-bold uppercase tracking-[0.18em] text-slate-500">{{ product_name }}</h4>
+        <span class="text-xs text-slate-400">{{ rows|length }} proveedores</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-slate-100 text-[11px] uppercase tracking-[0.18em] text-slate-400">
+              <th class="pb-2 pr-4">Proveedor</th>
+              <th class="pb-2 pr-4 text-right">&euro;/m&sup3;</th>
+              <th class="pb-2 pr-4 text-right">&euro;/L</th>
+              <th class="pb-2 text-right" data-price-mode-label>Con IVA</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-50">
+            {% for price in rows %}
+            <tr>
+              <td class="py-3 pr-4 font-semibold text-slate-900">
+                <div class="flex items-center gap-2">
+                  <span class="h-2.5 w-2.5 rounded-full" style="background-color: {{ price.supplier.color }}"></span>{{ price.supplier.name }}
+                </div>
+              </td>
+              <td class="py-3 pr-4 text-right font-mono text-slate-600">{{ "%.3f"|format(price.base_price or 0) }}</td>
+              <td class="py-3 pr-4 text-right font-mono text-slate-600">{{ "%.5f"|format(price.price_per_liter or 0) }}</td>
+              <td
+                class="py-3 text-right font-mono font-bold text-slate-950"
+                data-mode-value
+                data-decimals="3"
+                data-with-iva="{{ '%.5f'|format(price.final_price or 0) }}"
+                data-without-iva="{{ '%.5f'|format(price.price_with_transport or 0) }}"
+              >{{ "%.3f"|format(price.final_price or 0) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+</section>
+
+<section class="rounded-[28px] border border-slate-200 bg-white p-6 shadow-[0_18px_48px_rgba(15,23,42,0.06)]">
+  <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Estado de tanques</div>
+  <h3 class="mt-1 text-lg font-black tracking-tight text-slate-950">Reserva disponible</h3>
+  <div class="mt-4 grid gap-3 md:grid-cols-3">
+
+    {% for product_code, product_name in product_names.items() %}
+    {% set tank_obj = tank_levels.get(product_code) %}
+    {% set current = tank_obj.level_liters if tank_obj else 0 %}
+    {% set capacity = tank_capacities.get(product_code, 1) %}
+    {% set pct = ((current / capacity) * 100) | int if capacity > 0 else 0 %}
+    {% set is_alert = current < alert_threshold %}
+    <button onclick="openTankModal('{{ product_code }}', '{{ product_name }}')" class="w-full rounded-2xl border px-4 py-4 text-left {% if is_alert %}border-red-200 bg-red-50{% else %}border-slate-200 bg-slate-50{% endif %}">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-semibold uppercase tracking-[0.18em] {% if is_alert %}text-red-600{% else %}text-slate-500{% endif %}">{{ product_name }}</div>
+              <div class="mt-1 text-2xl font-black tracking-tight {% if is_alert %}text-red-700{% else %}text-slate-950{% endif %}">{{ "{:,}".format(current).replace(",", ".") }}<span class="text-base font-semibold">L</span></div>
+            </div>
+            <div class="rounded-full px-3 py-1 text-xs font-semibold {% if is_alert %}bg-red-100 text-red-700{% else %}bg-slate-900 text-white{% endif %}">{{ pct }}%</div>
+          </div>
+          <div class="mt-3 h-2.5 overflow-hidden rounded-full bg-white">
+            <div class="h-full rounded-full {% if is_alert %}bg-red-500{% elif product_code == 'GOA' %}bg-blue-500{% elif product_code == 'GOB' %}bg-emerald-500{% else %}bg-amber-400{% endif %}" style="width: {{ pct }}%"></div>
+          </div>
+        </button>
+    {% endfor %}
+      </div>
+</section>
+
+<div class="modal-overlay" id="manualPriceModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <h3>Registrar nuevo precio</h3>
+        <p class="mt-1 text-sm text-text-sub">Introduce los detalles del precio de combustible.</p>
+      </div>
+      <button class="modal-close" onclick="closeModal('manualPriceModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div class="form-group">
+          <label for="mp-supplier">Proveedor</label>
+          <div class="relative">
+            <select id="mp-supplier" class="w-full">
+              {% for s in suppliers %}
+              <option value="{{ s.name }}">{{ s.name }}</option>
+              {% endfor %}
+              <option value="__new__">+ Nueva petrolera...</option>
+            </select>
+          </div>
+          <input type="text" id="mp-supplier-new" placeholder="Nombre nueva petrolera" style="display:none;">
+        </div>
+        <div class="form-group">
+          <label for="mp-product">Tipo de combustible</label>
+          <select id="mp-product">
+            <option value="GOA">Gas&oacute;leo A</option>
+            <option value="GOB">Gas&oacute;leo B</option>
+            <option value="SP95">Sin Plomo 95</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div class="form-group">
+          <label for="mp-price">Precio base (&euro;/m&sup3;)</label>
+          <input type="number" id="mp-price" step="0.001" placeholder="0.000">
+        </div>
+        <div class="form-group">
+          <label for="mp-date">Fecha</label>
+          <input type="date" id="mp-date" value="{{ display_date.isoformat() }}">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('manualPriceModal')">Cancelar</button>
+      <button class="btn btn-primary flex items-center gap-2" onclick="submitManualPrice()">
+        <span class="material-symbols-outlined text-[18px]">save</span>Guardar registro
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="tankModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Actualizar nivel de tanque</h3>
+      <button class="modal-close" onclick="closeModal('tankModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="tank-product">
+      <p id="tank-product-name" class="text-lg font-semibold text-text-main"></p>
+      <div class="form-group">
+        <label for="tank-liters">Nivel actual (litros)</label>
+        <input type="number" id="tank-liters" step="100" placeholder="25000">
+      </div>
+      <div class="form-group">
+        <label for="tank-mm">Nivel en mm (opcional)</label>
+        <input type="number" id="tank-mm" placeholder="850">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('tankModal')">Cancelar</button>
+      <button class="btn btn-primary" onclick="submitTankLevel()">Guardar</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+<script>
+const DAILY_CHARTS = {};
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (window.ChartDataLabels && !Chart.registry.plugins.get("datalabels")) {
+    Chart.register(ChartDataLabels);
+  }
+
+  const pricesData = {{ prices_by_product|tojson|safe }};
+  const modeSelect = document.getElementById("price-mode-select");
+  const initialMode = modeSelect ? modeSelect.value : "with_iva";
+
+  applyPriceMode(initialMode);
+  buildDailyCharts(pricesData, initialMode);
+
+  if (modeSelect) {
+    modeSelect.addEventListener("change", function () {
+      applyPriceMode(this.value);
+      buildDailyCharts(pricesData, this.value);
+    });
+  }
+
+  const mpSupplier = document.getElementById("mp-supplier");
+  if (mpSupplier) {
+    mpSupplier.addEventListener("change", function () {
+      const newInput = document.getElementById("mp-supplier-new");
+      if (newInput) {
+        newInput.style.display = this.value === "__new__" ? "block" : "none";
+      }
+    });
+  }
+});
+
+function applyPriceMode(mode) {
+  const useIva = mode !== "without_iva";
+  const headerText = useIva ? "Con IVA" : "Sin IVA";
+
+  document.querySelectorAll("[data-price-mode-label],[data-mode-copy]").forEach((el) => {
+    el.textContent = headerText;
+  });
+
+  document.querySelectorAll("[data-mode-value]").forEach((el) => {
+    const value = parseFloat((useIva ? el.dataset.withIva : el.dataset.withoutIva) || "0");
+    const decimals = parseInt(el.dataset.decimals || "3", 10);
+    el.textContent = Number.isFinite(value) ? value.toFixed(decimals) : "0.000";
+  });
+}
+
+function buildDailyCharts(pricesData, mode = "with_iva") {
+  const products = ["GOA", "GOB", "SP95"];
+  const field = mode !== "without_iva" ? "final_price" : "price_with_transport";
+
+  products.forEach((code) => {
+    const canvas = document.getElementById(`dailyChart-${code}`);
+    if (!canvas) return;
+
+    const rows = pricesData[code] || [];
+    if (!rows.length) return;
+
+    if (DAILY_CHARTS[code]) {
+      DAILY_CHARTS[code].destroy();
+    }
+
+    const labels = rows.map((r) => r.supplier.name);
+    const data = rows.map((r) => r[field]);
+    const min = Math.min(...data);
+    const max = Math.max(...data);
+    const pad = Math.max(0.03, (max - min) * 0.22);
+    const shell = canvas.parentElement;
+
+    if (shell) {
+      shell.style.height = "560px";
+    }
+
+    DAILY_CHARTS[code] = new Chart(canvas, {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [{
+          data,
+          backgroundColor: rows.map((r) => (r[field] === min ? `${r.supplier.color}F0` : `${r.supplier.color}B8`)),
+          borderColor: rows.map((r) => r.supplier.color),
+          borderWidth: 1.5,
+          borderRadius: 16,
+          borderSkipped: false,
+          maxBarThickness: 42,
+          categoryPercentage: 0.76,
+          barPercentage: 0.9
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: {
+          padding: { top: 46, right: 12, left: 10, bottom: 18 }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            displayColors: false,
+            backgroundColor: "#0f172a",
+            titleColor: "#f8fafc",
+            bodyColor: "#f8fafc",
+            padding: 12,
+            callbacks: {
+              label: (ctx) => `${ctx.raw.toFixed(3)} â‚¬/L`
+            }
+          },
+          datalabels: {
+            anchor: "end",
+            align: "end",
+            offset: 6,
+            clamp: true,
+            clip: false,
+            color: "#0f172a",
+            backgroundColor: "#ffffff",
+            borderColor: "rgba(148,163,184,0.45)",
+            borderWidth: 1,
+            borderRadius: 999,
+            padding: { top: 6, right: 11, bottom: 6, left: 11 },
+            font: { family: "Manrope", weight: "800", size: 15 },
+            formatter: (value) => value.toFixed(3)
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: false,
+            suggestedMin: Math.max(0, min - pad),
+            suggestedMax: max + pad,
+            grid: {
+              color: "rgba(148,163,184,0.18)",
+              drawBorder: false
+            },
+            ticks: {
+              color: "#64748b",
+              callback: (value) => Number(value).toFixed(3)
+            }
+          },
+          x: {
+            grid: { display: false },
+            ticks: {
+              color: "#334155",
+              autoSkip: false,
+              padding: 12,
+              font: { family: "Manrope", weight: "700", size: 11 },
+              callback: function (_value, index) {
+                return formatSupplierLabel(labels[index], 9);
+              },
+              maxRotation: 0,
+              minRotation: 0
+            }
+          }
+        }
+      }
+    });
+  });
+}
+
+function formatSupplierLabel(label, maxChars = 12) {
+  if (!label || label.length <= maxChars) {
+    return label;
+  }
+
+  const words = label.split(" ");
+  const lines = [];
+  let current = "";
+
+  words.forEach((word) => {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length <= maxChars) {
+      current = next;
+      return;
+    }
+
+    if (current) {
+      lines.push(current);
+    }
+    current = word;
+  });
+
+  if (current) {
+    lines.push(current);
+  }
+
+  return lines.length ? lines : [label];
+}
+
+function openManualPriceModal() {
+  document.getElementById("manualPriceModal").classList.add("active");
+}
+
+function openTankModal(product, name) {
+  document.getElementById("tank-product").value = product;
+  document.getElementById("tank-product-name").textContent = name;
+  document.getElementById("tankModal").classList.add("active");
+}
+
+function submitManualPrice() {
+  let supplier = document.getElementById("mp-supplier").value;
+  if (supplier === "__new__") {
+    supplier = document.getElementById("mp-supplier-new").value;
+    if (!supplier) {
+      showToast("Introduce el nombre de la petrolera", "error");
+      return;
+    }
+  }
+
+  const data = {
+    supplier: supplier,
+    product: document.getElementById("mp-product").value,
+    price_m3: parseFloat(document.getElementById("mp-price").value),
+    date: document.getElementById("mp-date").value
+  };
+
+  if (!data.price_m3 || isNaN(data.price_m3)) {
+    showToast("Introduce un precio valido", "error");
+    return;
+  }
+
+  fetch("/api/prices/manual", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  })
+    .then((r) => r.json())
+    .then((d) => {
+      if (d.success) {
+        showToast("Precio guardado correctamente", "success");
+        closeModal("manualPriceModal");
+        setTimeout(() => location.reload(), 800);
+      } else {
+        showToast(d.error || "Error al guardar", "error");
+      }
+    })
+    .catch(() => showToast("Error de conexion", "error"));
+}
+
+function submitTankLevel() {
+  const data = {
+    product: document.getElementById("tank-product").value,
+    level_liters: parseInt(document.getElementById("tank-liters").value),
+    level_mm: parseInt(document.getElementById("tank-mm").value) || null
+  };
+
+  if (!data.level_liters || isNaN(data.level_liters)) {
+    showToast("Introduce un nivel valido en litros", "error");
+    return;
+  }
+
+  fetch("/api/tanks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  })
+    .then((r) => r.json())
+    .then((d) => {
+      if (d.success) {
+        showToast("Nivel actualizado", "success");
+        closeModal("tankModal");
+        setTimeout(() => location.reload(), 800);
+      } else {
+        showToast(d.error || "Error", "error");
+      }
+    })
+    .catch(() => showToast("Error de conexion", "error"));
+}
+</script>
+{% endblock %}
